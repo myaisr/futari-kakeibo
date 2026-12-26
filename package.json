@@ -6,7 +6,8 @@
     "test": "tsx --test tests/*.test.ts",
     "dev": "vite",
     "build": "tsc && vite build && node server/build.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "guide": "npm run build && node server/guide.mjs"
   },
   "keywords": [],
   "author": "",
@@ -23,6 +24,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
     "prettier": "^3.10.3",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",

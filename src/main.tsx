@@ -194,7 +194,8 @@ function Controller(initial: Start) {
         session.current = undefined
         setOnline(false)
       }
-      if (e instanceof RuleError || e instanceof LoginRequired) alert(message(e))
+      if (e instanceof RuleError || e instanceof LoginRequired || document.querySelector('dialog[open]'))
+        alert(message(e))
       else
         notify(
           queue.current.length ? '未送信 ' + queue.current.length + '件 ・ ' + message(e) : message(e),
@@ -281,6 +282,18 @@ function Controller(initial: Start) {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [])
+  useEffect(() => {
+    if (!initial.session) return
+    const timer = window.setTimeout(
+      () => {
+        session.current = undefined
+        setOnline(false)
+        notify('安全のため再ログインしてください')
+      },
+      45 * 60 * 1000,
+    )
+    return () => window.clearTimeout(timer)
+  }, [])
   const commit: Controls['commit'] = (m, rev = db.ops.length) =>
     run(async () => {
       const cmd = { ...m, id: crypto.randomUUID(), rev }
@@ -349,7 +362,10 @@ function Controller(initial: Start) {
     })
   const discard: Controls['discard'] = (j, draft) =>
     run(async () => {
-      if (j.attempted) throw new RuleError('保存結果が不明です。先に再同期してください')
+      if (!queue.current.some((x) => x.id === j.id))
+        throw new RuleError('この明細は同期済みです。履歴から編集してください')
+      if (queue.current.find((x) => x.id === j.id)?.attempted)
+        throw new RuleError('保存結果が不明です。先に再同期してください')
       await persist(
         state.current,
         draft

@@ -1,0 +1,85 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'; script-src 'unsafe-inline';connect-src 'none';base-uri 'none';form-action 'none'"><title>ふたりの家計簿 ｜ 初期設定</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f8f8;color:#183336;font:16px/1.8 system-ui,sans-serif;max-width:820px;margin:40px auto;padding:0 16px}h1{font-size:28px;line-height:1.4;letter-spacing:.015em}h2{margin-top:0;font-size:20px}b,a,small{color:#076958}small{font-weight:700}section{background:white;border-radius:20px;padding:24px;margin:24px 0;box-shadow:0 2px 12px #1233}aside{background:#dff4ec;padding:16px 20px;border-radius:15px}input,button,textarea{font:inherit;border:1px solid #dbe4e2;padding:10px;margin:6px 0 14px;border-radius:10px;width:100%}button{background:#087462;color:white;font-weight:bold;cursor:pointer;border:none}textarea{font:13px/1.5 monospace;height:130px}code{background:#edf4f2;padding:3px 6px;border-radius:4px;overflow-wrap:anywhere}li{margin:.6em 0}ol{padding-left:1.4em}details{margin-bottom:15px}summary{cursor:pointer}output{overflow-wrap:anywhere;display:block}label{font-weight:bold}input{font-weight:400}p{margin:8px 0 16px}
+</style></head>
+<body>
+<small>ふたりの家計簿　／　所有者用</small><h1>本番の家計簿を準備する</h1>
+<p>ZIPを展開し、パソコンのブラウザでこのファイルを開いてください。設定は最初の1回だけです。Google、Cloudflare、GitHubのアカウントを使います。</p>
+<aside>この手順書は端末内で動きます。外部へ送信する機能はありません。入力するのは公開URLだけです。Googleのパスワード、署名鍵、利用者IDをここやGitHubに入力しないでください。</aside>
+<section><h2>1　専用の公開先を確保</h2>
+<p>他のサイトとホスト名を共有しないGitHub Pagesを用意します。無料の方法は家計簿専用のGitHub Organizationを作り、<code>組織名.github.io</code> という公開リポジトリを作成する方法です。この組織では他のPagesサイトを公開せず、管理者を限定します。</p>
+<p>READMEを追加して main ブランチを用意し、Settings → Pages で Deploy from a branch、main、/(root) を選択して保存します。PagesのHTTPS URLが決まったら、末尾に / を付けて入力します。独自ドメインを使う場合は所有権の確認とHTTPS化を済ませます。</p>
+<label>専用のGitHub PagesのURL<input id="app" type="url" placeholder="https://組織名.github.io/" autocomplete="off"></label>
+<output id="origin"></output></section>
+<section><h2>2　Googleに非公開の保存先を作成</h2>
+<ol><li>所有者の個人Googleアカウントで <a href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">Apps Script</a> を開き、新しいプロジェクトを作成します。下のコードで「コード.gs」の中身を置き換え、保存します。</li></ol>
+<button data-copy="gas">Apps Script のコードをコピー</button><details><summary>コードを表示</summary><textarea readonly id="gas"></textarea></details>
+<ol start="2"><li>左側の「サービス」の ＋ から Google Sheets API（v4、識別子 Sheets）を追加します。プロジェクトのタイムゾーンは日本に設定します。</li>
+<li>関数 <code>setup</code> を実行し、コードの権限を確認して本人が承認します。Googleドライブで「ふたりの家計簿」に9タブがあり、共有が「制限付き」で所有者のみであることを確認します。スクリプトも共有しません。毎日4時台に固定費処理が実行されます。</li>
+<li>「プロジェクトの設定」のスクリプトプロパティで <code>SIGNING_KEY</code> の値を確認します。手順4のCloudflareのSecretにのみ転記します。</li>
+<li>「デプロイ」→「新しいデプロイ」→「ウェブアプリ」。実行ユーザーは自分、アクセスは「全員」（匿名を含む）。発行した /exec で終わるURLを控えます。入口は外部から到達可能ですが、署名と時刻を確認してからシートにアクセスします。シート自体を公開しないでください。</li></ol></section>
+<section><h2>3　Googleログインの設定</h2>
+<p><a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener noreferrer">Google Auth Platform</a> でプロジェクトを用意します。アプリ名と連絡先を設定し、対象を外部、テストユーザーを夫婦の2アカウントにします。Googleへのログインには openid のみを使用します。</p>
+<p>「クライアント」から種類が「ウェブ アプリケーション」のOAuthクライアントを作成します。承認済みのJavaScript生成元とリダイレクトURIを手順1の表示どおりに入力します。クライアントIDだけを控えます。クライアントシークレットは使いません。</p></section>
+<section><h2>4　Cloudflare Workersの設定</h2>
+<p><a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">Cloudflare</a> で Workers Free を使用します。Workers &amp; Pages から Worker を作成し、Hello World のコードを次の内容に置き換え、デプロイします。ログへの本文・ヘッダー記録は有効にしません。</p>
+<button data-copy="worker">Worker のコードをコピー</button><details><summary>コードを表示</summary><textarea readonly id="worker"></textarea></details>
+<p>Settings → Variables and Secrets で以下を設定し、デプロイします。上下の空白、引用符は付けません。</p>
+<ul><li><code>ORIGIN</code>　手順1の生成元。末尾の / は除きます。</li>
+<li><code>CLIENT_ID</code>　手順3のGoogleクライアントID。</li>
+<li><code>GAS_URL</code>　手順2のウェブアプリURL。Secretにします。</li>
+<li><code>SIGNING_KEY</code>　手順2の同名の値。Secretにします。</li>
+<li><code>SESSION_KEY</code>　パスワード管理アプリで生成したランダムな英数字64文字。署名鍵とは別に作成し、Secretにします。</li></ul>
+<p>最初は SUB_H と SUB_W を空のままにします。本人確認前は全員の家計データへのアクセスを拒否します。</p>
+<label>Workerの公開URL<input type="url" id="workerUrl" placeholder="https://futari.xxxxx.workers.dev" autocomplete="off"></label></section>
+<section><h2>5　本番の画面ファイルを公開</h2>
+<p>2つのURLを確認してから生成します。ZIPには画面と公開先の情報だけが含まれます。</p>
+<button id="download">本番画面の ZIP を作成</button><output id="result"></output>
+<p>ZIPを展開します。手順1の専用リポジトリで Add file → Upload files から、展開したフォルダの<b>中身</b>（index.html、assetsフォルダ、sw.js、アイコンなどすべて）を直下に追加してコミットします。この手順書や初期設定用のZIPは公開しません。</p></section>
+<section><h2>6　夫婦の2アカウントを登録</h2>
+<ol><li>専用URLにアクセスし、2人がそれぞれ「Google でログイン」を選びます。両方とも「未登録」と本人確認用IDが表示されます。デモが表示された場合はURLが一致していません。</li>
+<li>所有者が両方の画面と本人を確認し、Workerに Secret <code>SUB_H</code> と <code>SUB_W</code> を追加します。夫と妻それぞれの本人確認用IDを数字列のまま貼り付け、デプロイします。メールアドレスは使いません。</li>
+<li>各自のiPhoneのSafariで専用URLを開き、共有 → ホーム画面に追加。ホーム画面から起動し、改めてGoogleログインを行い、端末用のパスフレーズを設定します。本人の支払者名と予算を設定で確認します。</li>
+<li>2人で架空の101円の明細を追加・同期し、もう一方で確認してから削除します。第三者のアカウントでは拒否されることを確認します。機内モードでの追加と復帰後の同期も確認します。完了したら実際の支出を入力できます。</li></ol>
+<aside>圏外での再起動には端末用パスフレーズが必要です。未送信のままサイトデータを消去しないでください。毎月の精算前に2人とも同期を確認してください。</aside></section>
+<script>/*FFLATE*/</script>
+<script>
+const assets=/*ASSETS*/
+const el=id=>document.getElementById(id)
+for(const b of document.querySelectorAll('[data-copy]')){
+ const k=b.dataset.copy,field=el(k)
+ field.value=assets[k]
+ b.onclick=async()=>{try{await navigator.clipboard.writeText(field.value);b.textContent='コピーしました'}catch{field.parentElement.open=true;field.select();b.textContent='選択したコードを手動でコピーしてください'}}
+}
+function address(id){
+ const url=new URL(el(id).value.trim())
+ if(url.protocol!=='https:'||url.search||url.hash||url.password||url.username||url.port||!/^([a-z0-9-]+\.)+[a-z0-9-]+$/.test(url.hostname)||!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(url.pathname))throw Error('URLと末尾の / を確認してください。')
+ return url
+}
+el('app').oninput=()=>{try{const a=address('app');el('origin').textContent='生成元　'+a.origin+'　／　リダイレクトURI　'+a.href}catch{el('origin').textContent='https:// から始まり / で終わるURLを指定してください。'}}
+el('download').onclick=()=>{
+ try{
+ const app=address('app'),api=address('workerUrl')
+ if(app.origin===api.origin||api.pathname!=='/')throw Error('Workerには別のホスト名を指定し、パスは含めないでください。')
+ const files={}
+ let patched=false
+ for(const [path,content] of Object.entries(assets.template)){
+ let bytes=Uint8Array.from(atob(content),x=>x.charCodeAt(0))
+ if(path.endsWith('.js')){
+ const js=new TextDecoder().decode(bytes)
+ if(js.includes('https://app.example.invalid/')&&js.includes('https://api.example.invalid')){
+ bytes=fflate.strToU8(js.replaceAll('https://app.example.invalid/',app.href).replaceAll('https://api.example.invalid',api.origin))
+ patched=true
+ }
+ }
+ files[path]=bytes
+ }
+ if(!patched)throw Error('本番用のビルドを確認できません。')
+ files['sw.js']=fflate.strToU8('const files='+JSON.stringify(Object.keys(files))+',revision="'+crypto.randomUUID()+'";\n'+assets.sw)
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([fflate.zipSync(files)],{type:'application/zip'}))
+ a.download='futari-web.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ el('result').textContent='作成しました。公開先　'+app.href+'　接続先　'+api.origin
+ }catch(e){el('result').textContent=e.message}
+}
+</script></body></html>

@@ -28,7 +28,7 @@ await build({
   },
 })
 await build({
-  entryPoints: ['server/worker.js'],
+  stdin: { contents: "export {default} from './server/worker.js'", resolveDir: process.cwd() },
   format: 'esm',
   bundle: true,
   target: 'es2022',

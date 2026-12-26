@@ -10,13 +10,12 @@ import {
   dayOf,
   recurring,
 } from './ledger'
-const env = import.meta.env
 // Fail closed on the public preview and on unapproved mirrors.
 export const api =
-  env.VITE_APP_URL === location.origin + location.pathname &&
-  /^https:\/\/[a-z0-9.-]+$/.test(env.VITE_WORKER_URL || '') &&
+  import.meta.env.VITE_APP_URL === location.origin + location.pathname &&
+  /^https:\/\/[a-z0-9.-]+$/.test(import.meta.env.VITE_WORKER_URL || '') &&
   location.protocol === 'https:'
-    ? env.VITE_WORKER_URL
+    ? import.meta.env.VITE_WORKER_URL
     : ''
 export type Session = { actor: Role; token: string; uid: string }
 export type Job = Extract<Command, { kind: 'save' }> & { attempted?: boolean }
@@ -185,7 +184,8 @@ export function sample() {
   add(6, 32000, 'w', '宿泊費', 15)
   add(4, 150000, 'h', '家賃', 14)
   add(5, 10400, 'w', '電気・水道', 12)
-  add(0, 28190, 'w', '食材', 10)
+  add(0, 26790, 'w', '食材', 10)
+  add(0, 1400, 'h', '朝食', 10)
   add(1, 4420, 'w', '消耗品', 8)
   add(2, 5180, 'w', '夕食', 6)
   add(0, 970, 'w', '青果店', 2)
@@ -193,12 +193,6 @@ export function sample() {
   add(1, 1180, 'h', '洗剤', 2)
   add(3, 12800, 'w', 'デスクライト', 1)
   add(0, 3240, 'w', 'スーパー')
-  // Split a grocery payment to keep the sample's paid totals consistent.
-  const first = s.entries.find((e) => e.memo === '食材')!
-  first.amount -= 1400
-  first.husband! -= 840
-  first.wife! -= 560
-  add(0, 1400, 'h', '朝食', 10)
   return s
 }
 export function simulate(db: DB, cmd: Command | null, actor: Role) {

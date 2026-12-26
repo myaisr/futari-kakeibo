@@ -1117,7 +1117,7 @@ function Editor({
   const cats = s.cats.filter((x) => x.active || x.id === d.cat)
   function update(p: Partial<Draft>) {
     const v = { ...d, ...p }
-    if (p.cat || (p.date && !manual)) {
+    if ((p.cat && p.cat !== d.cat && (!manual || !!d.cat)) || (p.date && !manual)) {
       v.ratio = plan(s, v.cat, v.date.slice(0, 7))?.ratio ?? null
       override(false)
     }
@@ -1275,7 +1275,7 @@ function Editor({
 function CategoryForm({ s, cat, names, busy, done }: Props & { cat?: Category }) {
   const now = localDay().slice(0, 7)
   const current = cat && plan(s, cat.id, now)
-  const future = cat && s.plans.find((x) => x.cat === cat.id && x.from > now && x.from !== 'cancelled')
+  const future = cat && s.plans.find((x) => x.cat === cat.id && x.from > now && !x.cancelled)
   const p = future || current
   const [v, set] = useState<Category>(cat || { id: '', name: '', icon: 'basket', active: true })
   const [unit, change] = useState<Unit>(p?.unit || 'month'),
@@ -1339,7 +1339,10 @@ function CategoryForm({ s, cat, names, busy, done }: Props & { cat?: Category })
       {cat && (
         <p>
           {future && future.from + ' から変更予定。'}
-          月間予算の変更は翌月、年間予算が関わる変更は翌年から反映されます。負担割合は新規の入力から適用されます。
+          {!s.entries.length && !s.periods.length
+            ? '最初の支出を登録するまでは、当期の予算を直接設定できます。'
+            : '月間予算の変更は翌月、年間予算が関わる変更は翌年から反映されます。'}
+          負担割合は新規の入力から適用されます。
         </p>
       )}
       <button className="primary" disabled={busy || (!budget && unit !== 'none')}>

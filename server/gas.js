@@ -3,7 +3,7 @@ const fields = 'id date amount cat title payer ratio husband wife memo plan vers
 const schema = {
   entries: ['支出明細', fields],
   cats: ['カテゴリマスタ', 'id name icon active'],
-  plans: ['予算設定履歴', 'id cat from unit budget ratio'],
+  plans: ['予算設定履歴', 'id cat from unit budget ratio cancelled'],
   users: ['ユーザー情報', 'id name'],
   rules: ['固定費設定', 'id start end day amount cat payer inherit ratio memo active'],
   periods: ['精算履歴', 'id month status paidH paidW dueH dueW net prior actor at'],
@@ -137,8 +137,8 @@ function persist(old, db) {
   if (requests.length) Sheets.Spreadsheets.batchUpdate({ requests }, book())
 }
 function process(cmd, actor) {
-  const db = load()
-  const before = JSON.parse(JSON.stringify(db))
+  const before = load()
+  const db = JSON.parse(JSON.stringify(before))
   const now = Date.now()
   recurring(db, now)
   if (cmd) {
@@ -147,10 +147,10 @@ function process(cmd, actor) {
     } catch (err) {
       if (err instanceof RuleError) {
         // Reject the mutation; still commit any fixed charges due before it.
-        recurring(before, now)
-        const original = load()
-        persist(original, before)
-        return { error: err.message, db: before }
+        const restored = JSON.parse(JSON.stringify(before))
+        recurring(restored, now)
+        persist(before, restored)
+        return { error: err.message, db: restored }
       }
       throw err
     }

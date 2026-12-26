@@ -2,7 +2,15 @@
 export type Role = 'h' | 'w'
 export type Unit = 'month' | 'year' | 'none'
 export type Ratio = number | null
-export type Plan = { id: string; cat: string; from: string; unit: Unit; budget: number; ratio: Ratio }
+export type Plan = {
+  cancelled?: boolean
+  id: string
+  cat: string
+  from: string
+  unit: Unit
+  budget: number
+  ratio: Ratio
+}
 export type Category = { id: string; name: string; icon: string; active: boolean }
 export type Draft = {
   date: string
@@ -108,7 +116,7 @@ export const dayOf = (m: string, d: number) =>
   )
 export const plan = (s: DB, cat: string, m: string) =>
   s.plans
-    .filter((x) => x.cat === cat && x.from <= m)
+    .filter((x) => !x.cancelled && x.cat === cat && x.from <= m)
     .sort((a, b) => b.from.localeCompare(a.from) || s.plans.indexOf(b) - s.plans.indexOf(a))[0]
 export const entries = (s: DB, m: string) => s.entries.filter((e) => !e.deleted && e.date.startsWith(m))
 export const sum = (rows: { amount: number }[]) => rows.reduce((a, b) => a + b.amount, 0)
@@ -293,15 +301,19 @@ export function apply(s: DB, cmd: Command, actor: Role, now = Date.now()) {
       const row = { id: target, name: text(c.name), icon: text(c.icon), active: c.active }
       check(!s.cats.some((x) => x.id !== target && x.name === row.name), '同じカテゴリ名があります')
       const prev = plan(s, target, current)
+      check(
+        row.active || s.cats.some((other) => other.active && other.id !== target),
+        '入力用に1件以上のカテゴリを表示してください',
+      )
       if (existing) Object.assign(existing, row)
       else s.cats.push(row)
       const next = { unit, budget: unit === 'none' ? 0 : budget, ratio: r, cat: target }
-      if (!prev) {
+      if (!prev || (!s.entries.length && !s.periods.length)) {
         s.plans.push({ ...next, from: unit === 'year' ? current.slice(0, 4) + '-01' : current, id })
         break
       }
       // Replace any pending version while preserving previous periods.
-      for (const p of s.plans) if (p.cat === target && p.from > current) p.from = 'cancelled'
+      for (const p of s.plans) if (p.cat === target && p.from > current) p.cancelled = true
       s.plans.push({ ...prev, ratio: r, id: id + '_now', from: current })
       if (unit !== prev.unit || prev.budget !== next.budget) {
         const from =
