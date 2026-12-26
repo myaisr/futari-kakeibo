@@ -1,4 +1,4 @@
-const files=["icon-180.png","icon-192.png","icon-512.png","icon.svg","index.html","manifest.webmanifest","assets/index-CVxvuDpy.css","assets/index-CustjKiw.js"], revision="258480ce357f3bb4";
+const files=["NOTICE.txt","icon-180.png","icon-192.png","icon-512.png","icon.svg","index.html","manifest.webmanifest","assets/index-CVxvuDpy.css","assets/index-Df2u6wjq.js"], revision="76c07f772777ef24";
 // Cache only files in the build, never API, auth callbacks or other projects.
 const base = self.registration.scope
 const prefix = 'futari-v1-' + base + '-'
