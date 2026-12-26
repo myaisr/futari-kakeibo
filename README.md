@@ -13,7 +13,7 @@ Node.js 24 で `npm ci` を実行します。
 - `npm run build` で画面を dist、Apps Script と Worker を generated に出力します。
 - `npm run preview` の起動後に `python tests/ui.py` で操作テストを実施できます。Python版PlaywrightとChromiumが必要です。
 
-本番では専用の配信元を使い、秘密情報はサーバー側だけに設定します。GitHubにシートやログインの情報を保存しないでください。
+本番では現在のGitHub PagesのURLを使い、秘密情報はサーバー側だけに設定します。GitHubにシートやログインの情報を保存しないでください。
 
 ## 導入
 

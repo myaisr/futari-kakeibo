@@ -5,12 +5,11 @@
 <body>
 <small>ふたりの家計簿　／　所有者用</small><h1>本番の家計簿を準備する</h1>
 <p>ZIPを展開し、パソコンのブラウザでこのファイルを開いてください。設定は最初の1回だけです。Google、Cloudflare、GitHubのアカウントを使います。</p>
-<aside>この手順書は端末内で動きます。外部へ送信する機能はありません。入力するのは公開URLだけです。Googleのパスワード、署名鍵、利用者IDをここやGitHubに入力しないでください。</aside>
-<section><h2>1　専用の公開先を確保</h2>
-<p>他のサイトとホスト名を共有しないGitHub Pagesを用意します。無料の方法は家計簿専用のGitHub Organizationを作り、<code>組織名.github.io</code> という公開リポジトリを作成する方法です。この組織では他のPagesサイトを公開せず、管理者を限定します。</p>
-<p>READMEを追加して main ブランチを用意し、Settings → Pages で Deploy from a branch、main、/(root) を選択して保存します。PagesのHTTPS URLが決まったら、末尾に / を付けて入力します。独自ドメインを使う場合は所有権の確認とHTTPS化を済ませます。</p>
-<label>専用のGitHub PagesのURL<input id="app" type="url" placeholder="https://組織名.github.io/" autocomplete="off"></label>
-<output id="origin"></output></section>
+<aside>この手順書は端末内で動きます。外部へ送信する機能はありません。入力するのはWorkerの公開URLだけです。Googleのパスワード、署名鍵、利用者IDをここやGitHubに入力しないでください。</aside>
+<section><h2>1　現在のGitHub Pagesを使う</h2>
+<p>公開先は設定済みです。GoogleとCloudflareの設定に次の値を使います。</p>
+<ul><li>承認済みのJavaScript生成元とCloudflareのORIGIN<br><code>https://myaisr.github.io</code></li>
+<li>承認済みのリダイレクトURI<br><code>https://myaisr.github.io/futari-kakeibo/</code></li></ul></section>
 <section><h2>2　Googleに非公開の保存先を作成</h2>
 <ol><li>所有者の個人Googleアカウントで <a href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">Apps Script</a> を開き、新しいプロジェクトを作成します。下のコードで「コード.gs」の中身を置き換え、保存します。</li></ol>
 <button data-copy="gas">Apps Script のコードをコピー</button><details><summary>コードを表示</summary><textarea readonly id="gas"></textarea></details>
@@ -33,33 +32,33 @@
 <p>最初は SUB_H と SUB_W を空のままにします。本人確認前は全員の家計データへのアクセスを拒否します。</p>
 <label>Workerの公開URL<input type="url" id="workerUrl" placeholder="https://futari.xxxxx.workers.dev" autocomplete="off"></label></section>
 <section><h2>5　本番の画面ファイルを公開</h2>
-<p>2つのURLを確認してから生成します。ZIPには画面と公開先の情報だけが含まれます。</p>
+<p>Codexに公開を任せる場合は、手順4のWorkerの公開URLだけを伝えてください。自分で公開する場合は、Workerの公開URLを入力してZIPを作ります。</p>
 <button id="download">本番画面の ZIP を作成</button><output id="result"></output>
-<p>ZIPを展開します。手順1の専用リポジトリで Add file → Upload files から、展開したフォルダの<b>中身</b>（index.html、assetsフォルダ、sw.js、アイコンなどすべて）を直下に追加してコミットします。この手順書や初期設定用のZIPは公開しません。</p></section>
+<p>ZIPを展開します。既存の <code>myaisr/futari-kakeibo</code> リポジトリの <code>gh-pages</code> ブランチで Add file → Upload files から、展開したフォルダの<b>中身</b>（index.html、assetsフォルダ、sw.js、アイコンなどすべて）を直下に追加してコミットします。この手順書や初期設定用のZIPは公開しません。</p></section>
 <section><h2>6　夫婦の2アカウントを登録</h2>
-<ol><li>専用URLにアクセスし、2人がそれぞれ「Google でログイン」を選びます。両方とも「未登録」と本人確認用IDが表示されます。デモが表示された場合はURLが一致していません。</li>
+<ol><li>現在の公開URLにアクセスし、2人がそれぞれ「Google でログイン」を選びます。両方とも「未登録」と本人確認用IDが表示されます。公開反映後もデモが表示される場合は、Safariとホーム画面から開いたアプリの画面をすべて閉じ、オンラインで開き直します。</li>
 <li>所有者が両方の画面と本人を確認し、Workerに Secret <code>SUB_H</code> と <code>SUB_W</code> を追加します。夫と妻それぞれの本人確認用IDを数字列のまま貼り付け、デプロイします。メールアドレスは使いません。</li>
-<li>各自のiPhoneのSafariで専用URLを開き、共有 → ホーム画面に追加。ホーム画面から起動し、改めてGoogleログインを行い、端末用のパスフレーズを設定します。本人の支払者名と予算を設定で確認します。</li>
+<li>各自のiPhoneのSafariで現在の公開URLを開き、共有 → ホーム画面に追加。ホーム画面から起動し、改めてGoogleログインを行い、端末用のパスフレーズを設定します。本人の支払者名と予算を設定で確認します。</li>
 <li>2人で架空の101円の明細を追加・同期し、もう一方で確認してから削除します。第三者のアカウントでは拒否されることを確認します。機内モードでの追加と復帰後の同期も確認します。完了したら実際の支出を入力できます。</li></ol>
 <aside>圏外での再起動には端末用パスフレーズが必要です。未送信のままサイトデータを消去しないでください。毎月の精算前に2人とも同期を確認してください。</aside></section>
 <script>/*FFLATE*/</script>
 <script>
 const assets=/*ASSETS*/
 const el=id=>document.getElementById(id)
+const app = new URL('https://myaisr.github.io/futari-kakeibo/')
 for(const b of document.querySelectorAll('[data-copy]')){
  const k=b.dataset.copy,field=el(k)
  field.value=assets[k]
  b.onclick=async()=>{try{await navigator.clipboard.writeText(field.value);b.textContent='コピーしました'}catch{field.parentElement.open=true;field.select();b.textContent='選択したコードを手動でコピーしてください'}}
 }
-function address(id){
- const url=new URL(el(id).value.trim())
+function workerAddress(){
+ const url=new URL(el('workerUrl').value.trim())
  if(url.protocol!=='https:'||url.search||url.hash||url.password||url.username||url.port||!/^([a-z0-9-]+\.)+[a-z0-9-]+$/.test(url.hostname)||!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(url.pathname))throw Error('URLと末尾の / を確認してください。')
  return url
 }
-el('app').oninput=()=>{try{const a=address('app');el('origin').textContent='生成元　'+a.origin+'　／　リダイレクトURI　'+a.href}catch{el('origin').textContent='https:// から始まり / で終わるURLを指定してください。'}}
 el('download').onclick=()=>{
  try{
- const app=address('app'),api=address('workerUrl')
+ const api=workerAddress()
  if(app.origin===api.origin||api.pathname!=='/')throw Error('Workerには別のホスト名を指定し、パスは含めないでください。')
  const files={}
  let patched=false
