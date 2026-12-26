@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env*
+.dev.vars*
+.wrangler/
+generated/
+.private/
+*.log
+.clasp.json
+.DS_Store
