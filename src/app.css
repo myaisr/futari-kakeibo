@@ -1109,3 +1109,21 @@ summary {
   border-radius: 16px;
   background: var(--warm);
 }
+.budgetPreview {
+  background: var(--tone);
+  border-radius: 12px;
+  padding: 11px 13px;
+  font-size: 14px;
+}
+.budgetSchedule {
+  color: var(--green);
+  margin-top: 3px;
+  font-weight: 600;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.budgetPreview button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 44px;
+}

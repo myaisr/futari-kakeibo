@@ -48,6 +48,7 @@ import {
 import {
   type DB,
   type Ratio,
+  type Plan,
   type Category,
   type Entry,
   type Draft,
@@ -62,6 +63,8 @@ import {
   budgets,
   shift,
   plan,
+  scheduledPlan,
+  budgetStart,
   dayOf,
   due,
   removedCategories,
@@ -96,6 +99,18 @@ const percent = (a: number, b: number) => (b ? Math.round((a / b) * 100) + '%' :
 const monthLabel = (m: string) => m.slice(0, 4) + '年' + Number(m.slice(-2)) + '月'
 const shortDate = (d: string) => Number(d.slice(5, 7)) + '/' + Number(d.slice(-2))
 const unitNames = { month: '月間', year: '年間', none: '予算なし' }
+const budgetLabel = ({ unit, budget }: Pick<Plan, 'unit' | 'budget'>) =>
+  unit === 'none' ? unitNames.none : unitNames[unit] + ' ' + yen(budget)
+const scheduleLabel = (p: Plan) => monthLabel(p.from) + 'から ' + budgetLabel(p)
+
+export function categoryNotice(before: DB, saved: DB, id: string) {
+  const now = localDay().slice(0, 7)
+  const future = scheduledPlan(saved, id, now)
+  if (future) return '保存しました。' + scheduleLabel(future)
+  if (scheduledPlan(before, id, now) && !removedCategories(before).has(id))
+    return '予算の変更予定を取り消しました'
+  return '保存しました'
+}
 const ratioLabel = (r: Ratio) => (r === null ? '割合未定' : r + ' : ' + (100 - r))
 function Badge({ icon }: { icon: string }) {
   const I = icons[icon] || Grid2X2
@@ -853,6 +868,7 @@ export function Ledger(c: Controls) {
           <>
             {categories.map((x, i) => {
               const q = plan(s, x.id, now)
+              const future = scheduledPlan(s, x.id, now)
               return (
                 <div className="row setting" key={x.id}>
                   <button
@@ -867,8 +883,10 @@ export function Ledger(c: Controls) {
                       {x.name}
                       {!x.active && '（非表示）'}
                       <small>
-                        {unitNames[q.unit]} {q.budget ? yen(q.budget) : ''} · {ratioLabel(q.ratio)}
+                        {future && '現在 '}
+                        {budgetLabel(q)} · {ratioLabel(q.ratio)}
                       </small>
+                      {future && <small className="budgetSchedule">{scheduleLabel(future)}</small>}
                     </div>
                   </button>
                   {[-1, 1].map((offset) => (
@@ -1316,13 +1334,19 @@ function CategoryForm({
   const blocker = cat && removalBlocker(s, cat.id)
   const now = localDay().slice(0, 7)
   const current = cat && plan(s, cat.id, now)
-  const future =
-    !restoring && cat && s.plans.find((x) => x.cat === cat.id && x.from > now && !x.cancelled)
+  const future = !restoring && cat && scheduledPlan(s, cat.id, now)
   const p = restoring && cat ? planBeforeRemoval(s, cat.id) : future || current
   const [v, set] = useState<Category>(cat || { id: '', name: '', icon: 'basket', active: true })
   const [unit, change] = useState<Unit>(p?.unit || 'month'),
     [budget, amount] = useState(p?.budget || 0),
     [r, ratio] = useState<Ratio>(p ? p.ratio : 50)
+  const start = budgetStart(s, now, current?.unit, unit)
+  const changed = current && (unit !== current.unit || (unit !== 'none' && budget !== current.budget))
+  let preview = '予算の変更は' + monthLabel(start) + 'から適用されます'
+  if (future && !changed) preview = '保存すると予算の変更予定を取り消します'
+  else if (start === now) preview = '保存するとすぐに反映されます'
+  else if (changed && (unit === 'none' || budget))
+    preview = monthLabel(start) + 'から ' + budgetLabel({ unit, budget })
   return (
     <form
       onSubmit={(e) => {
@@ -1377,6 +1401,26 @@ function CategoryForm({
           <NumberField v={budget} set={amount} label="予算額" />
         </label>
       )}
+      {current && !restoring && (
+        <div className="budgetPreview">
+          <div>現在の予算　{budgetLabel(current)}</div>
+          <div className="budgetSchedule" aria-live="polite">
+            {preview}
+          </div>
+          {future && changed && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                change(current.unit)
+                amount(current.budget)
+              }}
+            >
+              現在の予算に戻す
+            </button>
+          )}
+        </div>
+      )}
       <RatioField v={r} set={ratio} names={names} />
       <label className="inline">
         <input
@@ -1386,15 +1430,7 @@ function CategoryForm({
         />
         入力画面に表示
       </label>
-      {cat && (
-        <p>
-          {future && future.from + ' から変更予定。'}
-          {!s.entries.length && !s.periods.length
-            ? '最初の支出を登録するまでは、当期の予算を直接設定できます。'
-            : '月間予算の変更は翌月、年間予算が関わる変更は翌年から反映されます。'}
-          負担割合は新規の入力から適用されます。
-        </p>
-      )}
+      {cat && <p>負担割合の変更は、保存後に入力する支出から適用されます。</p>}
       <button className="primary" disabled={busy || (!budget && unit !== 'none')}>
         {restoring ? '復元する' : '保存する'}
       </button>
