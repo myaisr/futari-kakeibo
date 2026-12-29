@@ -1119,7 +1119,8 @@ summary {
   color: var(--green);
   margin-top: 3px;
   font-weight: 600;
-  text-wrap: pretty;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .budgetPreview button {
   text-decoration: underline;
