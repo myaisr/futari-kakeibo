@@ -26,7 +26,7 @@ import {
   removeCategory,
   removedCategories,
 } from './ledger'
-import { Ledger } from './view'
+import { Ledger, categoryNotice } from './view'
 import './app.css'
 if (import.meta.env.PROD && 'serviceWorker' in navigator)
   navigator.serviceWorker.register('./sw.js').catch(() => {})
@@ -378,7 +378,9 @@ function Controller(initial: Start) {
           } else throw e
         }
       }
-      notify(m.kind === 'delete' || m.kind === 'removeCategory' ? '削除しました' : '保存しました')
+      if (m.kind === 'category' && m.category.id)
+        notify(categoryNotice(db, state.current, m.category.id))
+      else notify(m.kind === 'delete' || m.kind === 'removeCategory' ? '削除しました' : '保存しました')
       return true
     })
   const discard: Controls['discard'] = (j, draft) =>

@@ -118,6 +118,17 @@ export const plan = (s: DB, cat: string, m: string) =>
   s.plans
     .filter((x) => !x.cancelled && x.cat === cat && x.from <= m)
     .sort((a, b) => b.from.localeCompare(a.from) || s.plans.indexOf(b) - s.plans.indexOf(a))[0]
+// A category edit replaces any previously scheduled revision.
+export const scheduledPlan = (s: DB, cat: string, month: string) =>
+  s.plans.find((p) => p.cat === cat && !p.cancelled && p.from > month)
+
+export const budgetStart = (s: DB, current: string, previous: Unit | undefined, next: Unit) => {
+  if (!previous || (!s.entries.length && !s.periods.length)) return current
+  return previous === 'year' || next === 'year'
+    ? shift(current.slice(0, 4) + '-01', 12)
+    : shift(current, 1)
+}
+
 export const entries = (s: DB, m: string) => s.entries.filter((e) => !e.deleted && e.date.startsWith(m))
 export const sum = (rows: { amount: number }[]) => rows.reduce((a, b) => a + b.amount, 0)
 export const period = (s: DB, m: string) => s.periods.filter((p) => p.month === m).slice(-1)[0]
@@ -359,7 +370,8 @@ export function apply(s: DB, cmd: Command, actor: Role, now = Date.now()) {
       if (existing) Object.assign(existing, row)
       else s.cats.push(row)
       const next = { unit, budget: unit === 'none' ? 0 : budget, ratio: r, cat: target }
-      if (!prev || (!s.entries.length && !s.periods.length)) {
+      const from = budgetStart(s, current, prev?.unit, unit)
+      if (!prev || from === current) {
         s.plans.push({ ...next, from: unit === 'year' ? current.slice(0, 4) + '-01' : current, id })
         break
       }
@@ -367,10 +379,6 @@ export function apply(s: DB, cmd: Command, actor: Role, now = Date.now()) {
       for (const p of s.plans) if (p.cat === target && p.from > current) p.cancelled = true
       s.plans.push({ ...prev, ratio: r, id: id + '_now', from: current })
       if (unit !== prev.unit || prev.budget !== next.budget) {
-        const from =
-          unit === 'year' || prev.unit === 'year'
-            ? shift(current.slice(0, 4) + '-01', 12)
-            : shift(current, 1)
         s.plans.push({ ...next, from, id })
       }
       break

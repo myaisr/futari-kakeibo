@@ -11,6 +11,8 @@ import {
   period,
   budgets,
   plan,
+  scheduledPlan,
+  budgetStart,
   localDay,
   removeCategory,
   removedCategories,
@@ -229,4 +231,33 @@ test('concurrent changes, ongoing fixed costs and the last visible category prev
   assert.throws(() => act({ kind: 'rule', rule }), /削除済み/)
   for (const c of s.cats.slice(1, -1)) apply(s, removeCategory(s, c.id, s.ops.length, c.id, at), 'h', at)
   assert.throws(() => removeCategory(s, 'c7', s.ops.length, 'last', at), /1件/)
+})
+
+test('budget preview and schedule follow the saved month, replacement, cancellation and rollover', () => {
+  const { s, act, add } = setup()
+  const change = (unit: 'month' | 'year' | 'none', budget: number) =>
+    act({ kind: 'category', category: s.cats[0], unit, budget, ratio: 45 })
+  assert.equal(budgetStart(s, m, 'month', 'month'), m)
+  change('month', 61000)
+  assert.equal(plan(s, 'c0', m).budget, 61000)
+  assert.equal(scheduledPlan(s, 'c0', m), undefined)
+  add()
+  assert.equal(budgetStart(s, m, undefined, 'year'), m)
+  assert.equal(budgetStart(s, '2026-12', 'month', 'month'), '2027-01')
+  assert.equal(budgetStart(s, m, 'year', 'month'), '2027-01')
+  change('month', 75000)
+  assert.equal(scheduledPlan(s, 'c0', m)?.from, '2026-07')
+  change('month', 82000)
+  assert.equal(scheduledPlan(s, 'c0', m)?.budget, 82000)
+  assert.equal(plan(s, 'c0', m).budget, 61000)
+  assert.equal(plan(s, 'c0', '2026-07').budget, 82000)
+  assert.equal(scheduledPlan(s, 'c0', '2026-07'), undefined)
+  change('year', 900000)
+  assert.equal(scheduledPlan(s, 'c0', m)?.from, '2027-01')
+  assert.equal(plan(s, 'c0', '2026-07').budget, 61000)
+  change('none', 0)
+  assert.equal(scheduledPlan(s, 'c0', m)?.unit, 'none')
+  change('month', 61000)
+  assert.equal(scheduledPlan(s, 'c0', m), undefined)
+  assert.equal(plan(s, 'c0', '2027-01').budget, 61000)
 })
