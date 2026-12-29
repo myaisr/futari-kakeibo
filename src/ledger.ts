@@ -132,12 +132,58 @@ export function summary(s: DB, m: string) {
   const prior = s.payments.filter((x) => x.month === m).reduce((v, x) => v + x.value, 0)
   return { pending, known, calc: { paidH, paidW, dueH, dueW, prior, net: paidH - dueH - prior } }
 }
+// Apps Script already persists the operation ID on each new plan (including
+// the "_now" revision). Tag deletions so existing deployments and offline
+// caches can distinguish them from simply unchecking "入力画面に表示".
+const removalPrefix = 'remove-category-'
+export function removedCategories(s: DB) {
+  const ids = new Set<string>()
+  for (const p of s.plans) {
+    if (p.cancelled) continue
+    if (p.id.startsWith(removalPrefix)) ids.add(p.cat)
+    else ids.delete(p.cat)
+  }
+  return ids
+}
+export function planBeforeRemoval(s: DB, id: string) {
+  return s.plans.filter((p) => p.cat === id && !p.cancelled && !p.id.startsWith(removalPrefix)).at(-1)
+}
+export function removalBlocker(s: DB, id: string) {
+  if (!s.cats.some((c) => c.id !== id && c.active))
+    return '入力用のカテゴリが1件必要です。先に別のカテゴリを追加するか、表示してください。'
+  if (s.rules.some((r) => r.cat === id && r.active))
+    return '固定費で使用中です。「設定」の「固定費」でカテゴリを変更するか、固定費を停止してください。'
+  return ''
+}
+export function removeCategory(
+  s: DB,
+  cat: string,
+  rev: number,
+  uuid: string,
+  now = Date.now(),
+): Command {
+  const category = s.cats.find((c) => c.id === cat)
+  check(category && !removedCategories(s).has(cat) && s.ops.length === rev, conflict)
+  const reason = removalBlocker(s, cat)
+  check(!reason, reason)
+  return {
+    kind: 'category',
+    id: removalPrefix + uuid,
+    rev,
+    category: { ...category, active: false },
+    unit: 'none',
+    budget: 0,
+    ratio: plan(s, cat, localDay(now).slice(0, 7)).ratio,
+  }
+}
 export function budgets(s: DB, m: string, u: Unit) {
   const all = entries(s, u === 'year' ? m.slice(0, 4) : m)
   const rows = s.cats.flatMap((c) => {
     const p = plan(s, c.id, m)
     if (!p || p.unit !== u) return []
     const actual = sum(all.filter((e) => e.cat === c.id))
+    // Keep a used budget for the rest of its period, but drop unused ones immediately.
+    if (!actual && p.id.startsWith(removalPrefix)) return []
     return [{ ...c, limit: p.budget, actual }]
   })
   return {
@@ -297,6 +343,11 @@ export function apply(s: DB, cmd: Command, actor: Role, now = Date.now()) {
       ratio(r)
       const existing = s.cats.find((x) => x.id === c.id)
       check(!c.id || existing)
+      if (id.startsWith(removalPrefix)) {
+        const reason = removalBlocker(s, c.id)
+        check(!reason, reason)
+        check(existing && !c.active && unit === 'none')
+      }
       target = existing?.id || id
       const row = { id: target, name: text(c.name), icon: text(c.icon), active: c.active }
       check(!s.cats.some((x) => x.id !== target && x.name === row.name), '同じカテゴリ名があります')
@@ -326,6 +377,10 @@ export function apply(s: DB, cmd: Command, actor: Role, now = Date.now()) {
     }
     case 'rule': {
       const r = cmd.rule
+      check(
+        !r.active || !removedCategories(s).has(r.cat),
+        '削除済みのカテゴリです。別のカテゴリを選んでください',
+      )
       month(r.start)
       if (r.end) {
         month(r.end)

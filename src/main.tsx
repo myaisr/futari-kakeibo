@@ -23,6 +23,8 @@ import {
   duplicate,
   conflict,
   RuleError,
+  removeCategory,
+  removedCategories,
 } from './ledger'
 import { Ledger } from './view'
 import './app.css'
@@ -145,6 +147,7 @@ function Gate() {
     </main>
   )
 }
+export type UserAction = Mutation | { kind: 'removeCategory'; cat: string }
 export type Controls = {
   db: DB
   actor: Role
@@ -153,7 +156,7 @@ export type Controls = {
   status: string
   jobs: Job[]
   busy: boolean
-  commit: (m: Mutation, rev?: number) => Promise<boolean>
+  commit: (m: UserAction, rev?: number) => Promise<boolean>
   sync: () => Promise<void>
   discard: (j: Job, draft?: Job['draft']) => Promise<boolean>
   exit: () => void
@@ -296,7 +299,12 @@ function Controller(initial: Start) {
   }, [])
   const commit: Controls['commit'] = (m, rev = db.ops.length) =>
     run(async () => {
-      const cmd = { ...m, id: crypto.randomUUID(), rev }
+      const cmd =
+        m.kind === 'removeCategory'
+          ? removeCategory(state.current, m.cat, rev, crypto.randomUUID())
+          : { ...m, id: crypto.randomUUID(), rev }
+      if (m.kind === 'removeCategory' && queue.current.some((j) => j.draft.cat === m.cat))
+        throw new RuleError('このカテゴリの未送信の支出を先に同期してください')
       if (cmd.kind === 'save' && !cmd.edit && api) {
         await persist(state.current, [...queue.current, cmd])
         if (online) {
@@ -319,7 +327,20 @@ function Controller(initial: Start) {
       if (cmd.kind === 'close' && queue.current.length)
         throw new RuleError('先に未送信分を同期してください')
       try {
-        await send(cmd)
+        if (cmd.kind === 'move') {
+          // The deployed service swaps adjacent rows. Cross deleted rows
+          // first, so only the final swap changes the visible order.
+          const removed = removedCategories(state.current)
+          const cats = state.current.cats
+          let i = cats.findIndex((x) => x.id === cmd.cat) + cmd.offset
+          let next = cmd
+          while (cats[i] && removed.has(cats[i].id)) {
+            await send(next)
+            next = { ...cmd, id: crypto.randomUUID(), rev: next.rev + 1 }
+            i += cmd.offset
+          }
+          await send(next)
+        } else await send(cmd)
       } catch (e) {
         if (e instanceof RuleError && e.message === duplicate && cmd.kind === 'save') {
           if (!confirm(duplicate + '。別の支出として保存しますか？')) return false
@@ -357,7 +378,7 @@ function Controller(initial: Start) {
           } else throw e
         }
       }
-      notify(cmd.kind === 'delete' ? '削除しました' : '保存しました')
+      notify(m.kind === 'delete' || m.kind === 'removeCategory' ? '削除しました' : '保存しました')
       return true
     })
   const discard: Controls['discard'] = (j, draft) =>
