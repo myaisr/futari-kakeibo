@@ -12,6 +12,9 @@ import {
   budgets,
   plan,
   localDay,
+  removeCategory,
+  removedCategories,
+  planBeforeRemoval,
   conflict,
   duplicate,
   type Mutation,
@@ -161,4 +164,69 @@ test('category revisions preserve historical allocations and snapshots', () => {
   act({ kind: 'category', category: s.cats[6], unit: 'year', budget: 10000, ratio: null })
   assert.equal(plan(s, 'c6', '2026-12').budget, 600000)
   assert.equal(plan(s, 'c6', '2027-01').budget, 10000)
+})
+test('delete default or user categories, preserve history and restore independently of visibility', () => {
+  const { s, act, add } = setup()
+  add()
+  act({ kind: 'close', month: m })
+  const before = structuredClone(s)
+  const cmd = removeCategory(s, 'c0', s.ops.length, 'first', at)
+  apply(s, cmd, 'h', at)
+  apply(s, cmd, 'h', at)
+  assert.equal(s.cats[0].active, false)
+  assert.deepEqual(removedCategories(s), new Set(['c0']))
+  assert.deepEqual(s.entries, before.entries)
+  assert.deepEqual(s.lines, before.lines)
+  assert.deepEqual(s.periods, before.periods)
+  assert.deepEqual(summary(s, m), summary(before, m))
+  assert.equal(budgets(s, m, 'month').limit, 260000)
+  assert.equal(budgets(s, '2026-07', 'month').limit, 200000)
+  assert.equal(budgets(s, '2026-05', 'month').limit, 260000)
+  act({
+    kind: 'category',
+    category: { ...s.cats[0], active: true },
+    budget: 60000,
+    unit: 'month',
+    ratio: 60,
+  })
+  assert.equal(removedCategories(s).size, 0)
+  assert.equal(budgets(s, '2026-07', 'month').limit, 260000)
+  act({
+    kind: 'category',
+    category: { name: '交通', icon: 'train', active: false, id: '' },
+    budget: 4000,
+    unit: 'month',
+    ratio: 50,
+  })
+  assert.equal(removedCategories(s).size, 0)
+  const custom = s.cats.at(-1)!
+  apply(s, removeCategory(s, custom.id, s.ops.length, 'second', at), 'h', at)
+  assert.deepEqual(removedCategories(s), new Set([custom.id]))
+  assert.equal(budgets(s, '2026-07', 'month').limit, 260000)
+})
+test('unused defaults drop immediately, while spent annual budgets end in January', () => {
+  const { s, add } = setup()
+  apply(s, removeCategory(s, 'c1', 0, 'unused', at), 'h', at)
+  assert.equal(budgets(s, m, 'month').limit, 250000)
+  assert.equal(planBeforeRemoval(s, 'c1')?.budget, 10000)
+  add({ cat: 'c6' })
+  for (const id of ['c6', 'c7', 'c2']) apply(s, removeCategory(s, id, s.ops.length, id, at), 'h', at)
+  assert.equal(budgets(s, m, 'month').limit, 230000)
+  assert.equal(budgets(s, m, 'year').limit, 600000)
+  assert.equal(budgets(s, '2026-12', 'year').actual, draft.amount)
+  assert.equal(budgets(s, '2027-01', 'year').limit, 0)
+  assert.equal(removedCategories(s).size, 4)
+})
+test('concurrent changes, ongoing fixed costs and the last visible category prevent removal', () => {
+  const { s, act } = setup()
+  const old = removeCategory(s, 'c0', 0, 'stale', at)
+  const rule = { ...draft, id: '', day: 1, start: m, end: '', active: true, inherit: true }
+  act({ kind: 'rule', rule })
+  assert.throws(() => apply(s, old, 'w', at), new RegExp(conflict))
+  assert.throws(() => removeCategory(s, 'c0', s.ops.length, 'fixed', at), /固定費/)
+  act({ kind: 'rule', rule: { ...s.rules[0], active: false } })
+  apply(s, removeCategory(s, 'c0', s.ops.length, 'stopped', at), 'h', at)
+  assert.throws(() => act({ kind: 'rule', rule }), /削除済み/)
+  for (const c of s.cats.slice(1, -1)) apply(s, removeCategory(s, c.id, s.ops.length, c.id, at), 'h', at)
+  assert.throws(() => removeCategory(s, 'c7', s.ops.length, 'last', at), /1件/)
 })

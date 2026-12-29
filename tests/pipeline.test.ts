@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { removeCategory, removedCategories } from '../src/ledger'
 import { SignJWT } from 'jose'
 import { createHmac } from 'node:crypto'
 // @ts-expect-error Runtime module for Cloudflare.
@@ -165,6 +166,14 @@ test('Worker → Apps Script → Sheets adapter round trip with simulated platfo
     assert.equal(updated.entries[0].husband, 0)
     assert.equal(updated.entries[0].wife, 101)
     assert.equal(updated.ops.length, 2)
+    const removal = removeCategory(updated, 'c3', updated.ops.length, crypto.randomUUID())
+    await send('h', removal)
+    await send('h', removal)
+    const other = (await send('w', null)).db
+    assert.equal(other.ops.length, 3)
+    assert.equal(other.cats[3].active, false)
+    assert.ok(removedCategories(other).has('c3'))
+    assert.deepEqual(other.entries, updated.entries)
   } finally {
     g.fetch = old
   }

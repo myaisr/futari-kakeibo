@@ -1101,3 +1101,11 @@ summary {
     gap: 4px;
   }
 }
+.removeCategory {
+  width: 100%;
+  justify-content: center;
+  min-height: 48px;
+  margin-top: 16px;
+  border-radius: 16px;
+  background: var(--warm);
+}

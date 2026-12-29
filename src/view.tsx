@@ -54,7 +54,6 @@ import {
   type Unit,
   type Role,
   type Rule,
-  type Mutation,
   localDay,
   entries,
   summary,
@@ -65,8 +64,11 @@ import {
   plan,
   dayOf,
   due,
+  removedCategories,
+  removalBlocker,
+  planBeforeRemoval,
 } from './ledger'
-import type { Controls } from './main'
+import type { Controls, UserAction } from './main'
 import type { Job } from './connect'
 const icons: Record<string, LucideIcon> = {
   basket: ShoppingBasket,
@@ -260,6 +262,8 @@ export function Ledger(c: Controls) {
   const [rev, version] = useState(0)
   const names = s.users.map((x) => x.name),
     name = (r: Role) => names[r === 'h' ? 0 : 1]
+  const removed = removedCategories(s)
+  const categories = s.cats.filter((x) => !removed.has(x.id))
   const getCat = (id: string) => s.cats.find((x) => x.id === id)!
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -440,11 +444,14 @@ export function Ledger(c: Controls) {
         {months}
         <select aria-label="カテゴリ" value={category} onChange={(e) => filterCat(e.target.value)}>
           <option value="">カテゴリ</option>
-          {s.cats.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
+          {s.cats
+            .filter((x) => !removed.has(x.id) || category === x.id || list.some((e) => e.cat === x.id))
+            .map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+                {removed.has(x.id) && '（削除済み）'}
+              </option>
+            ))}
         </select>
         <select aria-label="支払者" value={payer} onChange={(e) => filterPayer(e.target.value)}>
           <option value="">支払者</option>
@@ -717,7 +724,7 @@ export function Ledger(c: Controls) {
       </button>
       <h3>家計の設定</h3>
       <div className="card">
-        {setting(Grid2X2, 'カテゴリ管理', s.cats.length + '件', 'cats')}
+        {setting(Grid2X2, 'カテゴリ管理', categories.length + '件', 'cats')}
         {setting(Wallet, '予算管理', '月間・年間', 'cats', 'bag')}
         {setting(CircleDivide, '負担割合', 'カテゴリごと', 'cats', 'sofa')}
         {setting(
@@ -750,7 +757,7 @@ export function Ledger(c: Controls) {
       </button>
     </>
   )
-  const done = async (mutation: Mutation) => {
+  const done = async (mutation: UserAction) => {
     if (await c.commit(mutation, rev)) show(undefined)
   }
   function simple(title: string, children: ReactNode) {
@@ -844,7 +851,7 @@ export function Ledger(c: Controls) {
         simple(
           'カテゴリ・予算・負担割合',
           <>
-            {s.cats.map((x, i) => {
+            {categories.map((x, i) => {
               const q = plan(s, x.id, now)
               return (
                 <div className="row setting" key={x.id}>
@@ -868,7 +875,7 @@ export function Ledger(c: Controls) {
                     <button
                       key={offset}
                       className="move"
-                      disabled={busy || !s.cats[i + offset]}
+                      disabled={busy || !categories[i + offset]}
                       aria-label={x.name + (offset === 1 ? 'を下へ' : 'を上へ')}
                       onClick={() => c.commit({ kind: 'move', cat: x.id, offset })}
                     >
@@ -888,12 +895,33 @@ export function Ledger(c: Controls) {
               <Plus />
               カテゴリを追加
             </button>
+            {removed.size > 0 && (
+              <details>
+                <summary>削除済みのカテゴリ（{removed.size}件）</summary>
+                {s.cats
+                  .filter((x) => removed.has(x.id))
+                  .map((x) => (
+                    <button
+                      className="row setting"
+                      key={x.id}
+                      onClick={() => {
+                        setCat({ ...x, active: true })
+                        open('cat')
+                      }}
+                    >
+                      <Badge icon={x.icon} />
+                      <span className="grow">{x.name}</span>
+                      <b className="link">復元</b>
+                    </button>
+                  ))}
+              </details>
+            )}
           </>,
         )}
       {panel === 'cat' &&
         simple(
-          cat ? 'カテゴリを編集' : 'カテゴリを追加',
-          <CategoryForm {...{ s, names, cat, busy, done }} />,
+          !cat ? 'カテゴリを追加' : removed.has(cat.id) ? 'カテゴリを復元' : 'カテゴリを編集',
+          <CategoryForm {...{ s, names, cat, busy, done }} restoring={!!cat && removed.has(cat.id)} />,
         )}
       {panel === 'rules' &&
         simple(
@@ -1095,7 +1123,12 @@ export function Ledger(c: Controls) {
     </div>
   )
 }
-type Props = { s: DB; names: string[]; busy: boolean; done: (m: Mutation) => Promise<void> }
+type Props = {
+  s: DB
+  names: string[]
+  busy: boolean
+  done: (m: UserAction) => Promise<void>
+}
 function Editor({
   s,
   names,
@@ -1272,11 +1305,20 @@ function Editor({
     </Dialog>
   )
 }
-function CategoryForm({ s, cat, names, busy, done }: Props & { cat?: Category }) {
+function CategoryForm({
+  s,
+  cat,
+  names,
+  busy,
+  done,
+  restoring,
+}: Props & { cat?: Category; restoring: boolean }) {
+  const blocker = cat && removalBlocker(s, cat.id)
   const now = localDay().slice(0, 7)
   const current = cat && plan(s, cat.id, now)
-  const future = cat && s.plans.find((x) => x.cat === cat.id && x.from > now && !x.cancelled)
-  const p = future || current
+  const future =
+    !restoring && cat && s.plans.find((x) => x.cat === cat.id && x.from > now && !x.cancelled)
+  const p = restoring && cat ? planBeforeRemoval(s, cat.id) : future || current
   const [v, set] = useState<Category>(cat || { id: '', name: '', icon: 'basket', active: true })
   const [unit, change] = useState<Unit>(p?.unit || 'month'),
     [budget, amount] = useState(p?.budget || 0),
@@ -1285,6 +1327,14 @@ function CategoryForm({ s, cat, names, busy, done }: Props & { cat?: Category })
     <form
       onSubmit={(e) => {
         e.preventDefault()
+        if (
+          s.cats.some((x) => x.id !== v.id && x.name === v.name.trim() && removedCategories(s).has(x.id))
+        ) {
+          alert(
+            '同名のカテゴリが削除済みです。「カテゴリ管理」の「削除済みのカテゴリ」から復元できます。',
+          )
+          return
+        }
         done({ kind: 'category', category: v, unit, budget, ratio: r })
       }}
     >
@@ -1346,18 +1396,43 @@ function CategoryForm({ s, cat, names, busy, done }: Props & { cat?: Category })
         </p>
       )}
       <button className="primary" disabled={busy || (!budget && unit !== 'none')}>
-        保存する
+        {restoring ? '復元する' : '保存する'}
       </button>
+      {cat && !restoring && (
+        <>
+          <button
+            type="button"
+            className="removeCategory danger"
+            disabled={busy || !!blocker}
+            onClick={() => {
+              if (
+                confirm(
+                  '「' +
+                    cat.name +
+                    '」を削除しますか？\nふたりの入力候補から外れます。過去の支出と精算履歴は残ります。支出がある場合、月間予算は今月末、年間予算は今年末まで残ります。',
+                )
+              )
+                done({ kind: 'removeCategory', cat: cat.id })
+            }}
+          >
+            <Trash2 size={18} />
+            カテゴリを削除
+          </button>
+          {blocker && <p>{blocker}</p>}
+        </>
+      )}
     </form>
   )
 }
 function RuleForm({ s, names, actor, rule, busy, done }: Props & { actor: Role; rule?: Rule }) {
   const m = localDay().slice(0, 7)
+  const removed = removedCategories(s)
+  const categories = s.cats.filter((x) => !removed.has(x.id))
   const [r, change] = useState<Rule>(
     rule || {
       id: '',
       amount: 0,
-      cat: s.cats[0].id,
+      cat: categories[0].id,
       day: 1,
       payer: actor,
       inherit: true,
@@ -1373,13 +1448,22 @@ function RuleForm({ s, names, actor, rule, busy, done }: Props & { actor: Role; 
     <form
       onSubmit={(e) => {
         e.preventDefault()
+        if (r.active && removed.has(r.cat)) {
+          alert('削除済みのカテゴリです。別のカテゴリを選んでください。')
+          return
+        }
         done({ kind: 'rule', rule: r })
       }}
     >
       <label>
         カテゴリ
         <select value={r.cat} onChange={(e) => set({ cat: e.target.value })}>
-          {s.cats.map((x) => (
+          {removed.has(r.cat) && (
+            <option value={r.cat} disabled>
+              削除済み（変更してください）
+            </option>
+          )}
+          {categories.map((x) => (
             <option key={x.id} value={x.id}>
               {x.name}
             </option>
